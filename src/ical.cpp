@@ -91,7 +91,7 @@ std::pair<Stamp, bool> calendar_date(const Fields::mapped_type& field) {
     if (zone.empty()) return {at(date, hours * 60 + minutes), false};
 #if defined(__cpp_lib_chrono) && __cpp_lib_chrono >= 201907L
     using namespace std::chrono;
-    const auto local = local_time<std::chrono::minutes>(date.time_since_epoch()) + std::chrono::minutes(hours * 60 + minutes);
+    const auto local = local_days(date.time_since_epoch()) + duration<Stamp, std::ratio<60>>(hours * 60 + minutes);
     const auto utc = locate_zone(zone)->to_sys(local, choose::earliest);
     const auto converted = local_at(static_cast<std::time_t>(duration_cast<seconds>(utc.time_since_epoch()).count()));
     return {at(converted.day, converted.minute), false};

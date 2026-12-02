@@ -77,8 +77,12 @@ LocalNow local_at(std::time_t time) {
         day(static_cast<unsigned>(tm.tm_mday))), tm.tm_hour * 60 + tm.tm_min};
 }
 Day week_start(Day day) { return day - days(weekday(day).iso_encoding() - 1); }
-Stamp at(Day day, int minute) { return day.time_since_epoch().count() * day_minutes + minute; }
-Day day_of(Stamp stamp) { return Day(floor<days>(minutes(stamp))); }
+Stamp at(Day day, int minute) {
+    return static_cast<Stamp>(day.time_since_epoch().count()) * day_minutes + minute;
+}
+Day day_of(Stamp stamp) {
+    return Day(floor<days>(duration<Stamp, std::ratio<60>>(stamp)));
+}
 int minute_of(Stamp stamp) { return static_cast<int>(stamp - at(day_of(stamp))); }
 
 Stamp parse_rfc3339(std::string_view value) {

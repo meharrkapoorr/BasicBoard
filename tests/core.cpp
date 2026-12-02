@@ -40,6 +40,10 @@ void dates_and_layout() {
     CHECK(date_text(day + days(1)) == "2024-03-01");
     CHECK(weekday_text(day) == "Thu");
     CHECK(date_text(week_start(day)) == "2024-02-26");
+    const auto far_day = parse_day("9999-12-30");
+    const auto far_time = at(far_day, 1425);
+    CHECK(day_of(far_time) == far_day && minute_of(far_time) == 1425);
+    validate_event(event(far_day, 60, 120));
     CHECK(minute_of(at(parse_day("1969-12-31"), 1425)) == 1425);
     CHECK(parse_time("10:15") == 615);
     CHECK(parse_time("24:00", true) == 1440);
