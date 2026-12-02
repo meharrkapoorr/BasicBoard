@@ -1,0 +1,58 @@
+# Copy to the path printed by basicboard --config-path
+# Restart Basic Board after editing. Keep secrets in the OS keyring.
+
+[theme]
+# black, green, dark-green, white, gray, cyan, blue, yellow, red, magenta, default
+foreground = "green"
+secondary = "dark-green"
+background = "black"
+
+[panels]
+tasks = true
+notifications = true
+system = true
+system_seconds = 30
+
+[planner]
+first_hour = 7
+last_hour = 23
+twelve_hour = false
+
+[web]
+# browser, brave or google (existing Google Custom Search customers only)
+provider = "browser"
+history = true
+# Optional executable name or full path. Single quotes are useful for Windows paths.
+browser = ""
+# With a configured Chromium-family executable, use a separate browser profile.
+dedicated_browser = false
+google_engine_id = ""
+
+[google]
+client_id = ""
+# Automatic reads are off by default. Set 5 or more to enable scheduled sync.
+sync_minutes = 0
+
+[notifications]
+# Show Gmail subjects and mirrored Instagram notification text when available.
+previews = true
+
+[instagram]
+# Linux, optional. Use the paired phone ID from kdeconnect-cli --list-available --id-only.
+device = ""
+# Use 0 for manual refresh, or 15–3600 seconds for scheduled refresh.
+refresh_seconds = 60
+
+[general]
+# Optional editor executable. Defaults to VISUAL, EDITOR, then vi or notepad.
+editor = ""
+
+[keys]
+command = ":"
+help = "F1"
+planner = "F2"
+search = "F3"
+inbox = "F4"
+tasks = "F5"
+notes = "F6"
+system = "F7"

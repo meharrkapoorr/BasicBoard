@@ -1,0 +1,112 @@
+name: build
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Build ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            platform: linux-x86_64
+          - os: macos-15
+            platform: macos-arm64
+            triplet: arm64-osx
+          - os: macos-15-intel
+            platform: macos-x86_64
+            triplet: x64-osx
+          - os: windows-2022
+            platform: windows-x86_64
+            triplet: x64-windows-static
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libcurl4-openssl-dev libsqlite3-dev libssl-dev
+      - name: Fetch vcpkg
+        if: runner.os != 'Linux'
+        uses: actions/checkout@v4
+        with:
+          repository: microsoft/vcpkg
+          ref: 2026.10.16
+          path: .vcpkg
+          persist-credentials: false
+      - name: Install and configure for macOS
+        if: runner.os == 'macOS'
+        env:
+          TRIPLET: ${{ matrix.triplet }}
+        run: |
+          .vcpkg/bootstrap-vcpkg.sh -disableMetrics
+          .vcpkg/vcpkg install --triplet "$TRIPLET" curl openssl sqlite3
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
+            -DCMAKE_TOOLCHAIN_FILE="$PWD/.vcpkg/scripts/buildsystems/vcpkg.cmake" \
+            -DVCPKG_TARGET_TRIPLET="$TRIPLET" \
+            -DCMAKE_DISABLE_FIND_PACKAGE_PkgConfig=ON
+      - name: Install and configure for Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          TRIPLET: ${{ matrix.triplet }}
+        run: |
+          & .\.vcpkg\bootstrap-vcpkg.bat -disableMetrics
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & .\.vcpkg\vcpkg.exe install --triplet $env:TRIPLET curl openssl sqlite3
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $configure = @(
+            "-DCMAKE_TOOLCHAIN_FILE=$PWD/.vcpkg/scripts/buildsystems/vcpkg.cmake"
+            "-DVCPKG_TARGET_TRIPLET=$env:TRIPLET"
+            "-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded"
+          )
+          cmake -S . -B build -A x64 @configure
+      - name: Configure Linux
+        if: runner.os == 'Linux'
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build --config Release --parallel 2
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Package
+        shell: bash
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          TRIPLET: ${{ matrix.triplet }}
+        run: |
+          args=(-DBUILD_DIR=build -DOUTPUT_DIR=dist "-DPLATFORM=$PLATFORM")
+          if [[ -n "$TRIPLET" ]]; then
+            args+=("-DVCPKG_SHARE_DIR=$GITHUB_WORKSPACE/.vcpkg/installed/$TRIPLET/share")
+          fi
+          cmake "${args[@]}" -P cmake/package.cmake
+      - name: Upload release archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: basicboard-${{ matrix.platform }}
+          path: dist/basicboard-*
+          if-no-files-found: error
+
+  sanitizers:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y clang libcurl4-openssl-dev libsqlite3-dev libssl-dev
+      - run: cmake -S . -B build -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Debug -DBASICBOARD_SANITIZE=ON
+      - run: cmake --build build --parallel 2
+      - run: ctest --test-dir build --output-on-failure
+        env:
+          ASAN_OPTIONS: detect_leaks=1
+          UBSAN_OPTIONS: halt_on_error=1
