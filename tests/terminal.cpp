@@ -63,7 +63,7 @@ public:
     Terminal(const char* app, const fs::path& dir, unsigned short cols, unsigned short rows,
              bool answer_terminal_query = true, const fs::path& helper_dir = {})
         : answer_terminal_query_(answer_terminal_query) {
-        const winsize window{rows, cols, 0, 0};
+        winsize window{rows, cols, 0, 0};
         const auto root = dir.string();
         child_ = forkpty(&fd_, nullptr, nullptr, &window);
         if (child_ < 0) throw std::runtime_error("forkpty failed");

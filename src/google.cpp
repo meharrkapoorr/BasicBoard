@@ -101,7 +101,7 @@ public:
     Socket fd;
 };
 
-bool readable(Socket fd, long microseconds) {
+bool readable(Socket fd, decltype(timeval{}.tv_usec) microseconds) {
 #ifndef _WIN32
     if (fd < 0 || fd >= FD_SETSIZE) return false;
 #endif
