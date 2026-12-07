@@ -1,0 +1,64 @@
+name: stage release assets
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_run:
+        description: Successful build workflow run ID from main
+        required: true
+        type: string
+      tag:
+        description: Draft release tag (for example v0.1.0)
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: release-assets-${{ inputs.tag }}
+
+jobs:
+  stage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BUILD_RUN: ${{ inputs.build_run }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - name: Verify build and draft target
+        run: |
+          [[ "$BUILD_RUN" =~ ^[0-9]+$ && "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          build_sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN" --jq '
+            select(.path == ".github/workflows/build.yml" and .head_branch == "main"
+              and .status == "completed" and .conclusion == "success") | .head_sha')
+          [[ "$build_sha" =~ ^[a-f0-9]{40}$ ]]
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,targetCommitish \
+            | jq -e --arg sha "$build_sha" '.isDraft and .targetCommitish == $sha'
+      - name: Download tested packages
+        uses: actions/download-artifact@v5
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.build_run }}
+          pattern: basicboard-*
+          merge-multiple: true
+          path: dist
+      - name: Upload packages and checksums
+        working-directory: dist
+        run: |
+          assets=("basicboard-$TAG-linux-x86_64.tar.gz" "basicboard-$TAG-macos-arm64.tar.gz"
+                  "basicboard-$TAG-macos-x86_64.tar.gz" "basicboard-$TAG-windows-x86_64.zip")
+          sha256sum "${assets[@]}" > SHA256SUMS.txt
+          for asset in "${assets[@]}" SHA256SUMS.txt; do
+            digest=$(sha256sum "$asset" | cut -d' ' -f1)
+            existing=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate \
+              | jq -r --arg tag "$TAG" --arg name "$asset" '.[] | select(.tag_name == $tag and .draft)
+                  | .assets[] | select(.name == $name) | .digest')
+            if [[ -z "$existing" ]]; then
+              gh release upload "$TAG" "$asset" --repo "$GITHUB_REPOSITORY"
+            else
+              [[ "$existing" == "sha256:$digest" ]]
+            fi
+          done
